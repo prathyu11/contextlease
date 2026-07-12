@@ -1,0 +1,247 @@
+import streamlit as st
+import pandas as pd
+from pathlib import Path
+
+from src.sensitivity_classifier import classify_schema
+from src.policy_loader import load_policy, get_policy_summary
+from src.lease_engine import create_context_lease
+from src.lease_card import build_lease_summary, format_decision_label
+
+
+st.set_page_config(
+    page_title="ContextLease",
+    page_icon="🔐",
+    layout="wide"
+)
+
+st.title("ContextLease")
+st.caption("Governed context broker for AI agents before they touch enterprise data.")
+
+
+# ----------------------------
+# 1. Load enterprise schema
+# ----------------------------
+
+st.header("1. Load Enterprise Schema")
+
+default_schema_path = Path("data/sample_schema.csv")
+
+schema_file = st.file_uploader(
+    "Upload schema CSV",
+    type=["csv"]
+)
+
+if schema_file is not None:
+    schema_df = pd.read_csv(schema_file)
+else:
+    if default_schema_path.exists():
+        schema_df = pd.read_csv(default_schema_path)
+    else:
+        st.error("Missing data/sample_schema.csv. Create the sample schema file first.")
+        st.stop()
+
+st.subheader("Raw Schema")
+st.dataframe(schema_df, use_container_width=True)
+
+
+# ----------------------------
+# 2. Classify sensitive data
+# ----------------------------
+
+st.header("2. Classify Sensitive Data")
+
+classified_df = classify_schema(schema_df)
+
+st.dataframe(classified_df, use_container_width=True)
+
+tag_counts = classified_df["sensitivity_tag"].value_counts().reset_index()
+tag_counts.columns = ["sensitivity_tag", "column_count"]
+
+st.subheader("Sensitivity Summary")
+st.dataframe(tag_counts, use_container_width=True)
+
+st.success(f"Schema classified successfully. Columns scanned: {len(classified_df)}")
+
+
+# ----------------------------
+# 3. Load agent policy
+# ----------------------------
+
+st.header("3. Load Agent Policy")
+
+policy_path = Path("policies/claims_support_agent.yaml")
+
+try:
+    policy = load_policy(policy_path)
+    policy_summary = get_policy_summary(policy)
+
+    st.subheader(policy["display_name"])
+    st.caption(f"Purpose: {policy['purpose']}")
+
+    policy_df = pd.DataFrame(policy_summary)
+    st.dataframe(policy_df, use_container_width=True)
+
+    allowed_col, blocked_col = st.columns(2)
+
+    with allowed_col:
+        st.markdown("### Allowed")
+        st.write("Actions:")
+        st.write(policy["allowed_actions"])
+        st.write("Data tags:")
+        st.write(policy["allowed_data_tags"])
+
+    with blocked_col:
+        st.markdown("### Blocked")
+        st.write("Actions:")
+        st.write(policy["blocked_actions"])
+        st.write("Data tags:")
+        st.write(policy["blocked_data_tags"])
+
+    st.info(
+        f"This agent receives context for {policy['ttl_minutes']} minutes "
+        f"and can receive up to {policy['max_rows']} rows."
+    )
+
+except Exception as error:
+    st.error(f"Could not load policy: {error}")
+    st.stop()
+
+
+# ----------------------------
+# 4. Request context lease
+# ----------------------------
+
+st.header("4. Request Context Lease")
+
+st.write(
+    "Simulate an AI agent requesting access to data fields for a task."
+)
+
+available_actions = [
+    "read",
+    "summarize",
+    "export",
+    "update",
+    "delete",
+    "send_email"
+]
+
+requested_action = st.selectbox(
+    "What action is the agent trying to perform?",
+    available_actions
+)
+
+request_df = classified_df.copy()
+request_df["field_ref"] = (
+    request_df["table_name"] + "." + request_df["column_name"]
+)
+
+available_fields = request_df["field_ref"].tolist()
+
+default_requested_fields = [
+    "claims.claim_id",
+    "claims.claim_status",
+    "claims.denial_reason",
+    "claims.diagnosis_code",
+    "members.dob",
+    "payments.payment_amount"
+]
+
+requested_field_refs = st.multiselect(
+    "Which fields is the agent requesting?",
+    available_fields,
+    default=[
+        field for field in default_requested_fields
+        if field in available_fields
+    ]
+)
+
+
+# ----------------------------
+# 5. Create lease decision
+# ----------------------------
+
+if st.button("Create Context Lease"):
+    if not requested_field_refs:
+        st.warning("Select at least one field for the agent request.")
+        st.stop()
+
+    lease = create_context_lease(
+        classified_df=classified_df,
+        policy=policy,
+        requested_action=requested_action,
+        requested_field_refs=requested_field_refs
+    )
+
+    lease_summary = build_lease_summary(
+        lease=lease,
+        policy=policy
+    )
+
+    st.subheader("Context Lease Card")
+
+    readable_decision = format_decision_label(lease_summary["decision"])
+
+    if lease_summary["decision"] == "approved":
+        st.success(f"Decision: {readable_decision}")
+    elif lease_summary["decision"] == "approved_with_restrictions":
+        st.warning(f"Decision: {readable_decision}")
+    else:
+        st.error(f"Decision: {readable_decision}")
+
+    metric_col_1, metric_col_2, metric_col_3, metric_col_4 = st.columns(4)
+
+    with metric_col_1:
+        st.metric("Risk Score", f"{lease_summary['risk_score']} / 100")
+
+    with metric_col_2:
+        st.metric("Risk Level", lease_summary["risk_level"].title())
+
+    with metric_col_3:
+        st.metric("Approved Fields", lease_summary["approved_field_count"])
+
+    with metric_col_4:
+        st.metric("Blocked Fields", lease_summary["blocked_field_count"])
+
+    st.markdown("### Lease Details")
+
+    detail_col_1, detail_col_2 = st.columns(2)
+
+    with detail_col_1:
+        st.write(f"**Lease ID:** `{lease_summary['lease_id']}`")
+        st.write(f"**Agent:** {lease_summary['agent_name']}")
+        st.write(f"**Requested Action:** `{lease_summary['requested_action']}`")
+        st.write(f"**TTL:** {lease_summary['ttl_minutes']} minutes")
+
+    with detail_col_2:
+        st.write(f"**Created At UTC:** `{lease_summary['created_at']}`")
+        st.write(f"**Expires At UTC:** `{lease_summary['expires_at']}`")
+        st.write(f"**Action Decision:** {lease['action_reason']}")
+
+    st.markdown("### Why This Matters")
+    st.write(lease_summary["business_reason"])
+
+    st.markdown("### Recommended Next Step")
+    st.info(lease_summary["recommendation"])
+
+    approved_df = pd.DataFrame(lease["approved_fields"])
+    blocked_df = pd.DataFrame(lease["blocked_fields"])
+
+    left_result_col, right_result_col = st.columns(2)
+
+    with left_result_col:
+        st.markdown("### Approved Context")
+        if approved_df.empty:
+            st.write("No fields approved.")
+        else:
+            st.dataframe(approved_df, use_container_width=True)
+
+    with right_result_col:
+        st.markdown("### Blocked Context")
+        if blocked_df.empty:
+            st.write("No fields blocked.")
+        else:
+            st.dataframe(blocked_df, use_container_width=True)
+
+    st.markdown("### Raw Lease JSON")
+    st.json(lease)
