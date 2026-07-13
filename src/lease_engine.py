@@ -78,6 +78,24 @@ def evaluate_field(row, policy):
     }
 
 
+def block_field_due_to_action(row, action_reason):
+    """
+    Block a field because the requested action itself is not allowed.
+
+    If the action is denied, no context should be leased even if some fields
+    would normally be allowed for a read-only request.
+    """
+
+    return {
+        "field_ref": build_field_ref(row),
+        "column_name": row["column_name"],
+        "table_name": row["table_name"],
+        "sensitivity_tag": row["sensitivity_tag"],
+        "decision": "blocked",
+        "reason": f"No context leased because {action_reason}"
+    }
+
+
 def calculate_risk_score(field_decisions, action_allowed, policy):
     """
     Calculate risk score using risk weights from the policy YAML.
@@ -101,6 +119,7 @@ def calculate_risk_score(field_decisions, action_allowed, policy):
             score += risk_weights.get(tag, risk_weights["unknown"])
 
     return min(score, max_score)
+
 
 def create_context_lease(classified_df, policy, requested_action, requested_field_refs):
     """
@@ -128,7 +147,14 @@ def create_context_lease(classified_df, policy, requested_action, requested_fiel
     field_decisions = []
 
     for _, row in requested_df.iterrows():
-        field_decision = evaluate_field(row, policy)
+        if not action_result["allowed"]:
+            field_decision = block_field_due_to_action(
+                row=row,
+                action_reason=action_result["reason"]
+            )
+        else:
+            field_decision = evaluate_field(row, policy)
+
         field_decisions.append(field_decision)
 
     approved_fields = [
@@ -169,6 +195,7 @@ def create_context_lease(classified_df, policy, requested_action, requested_fiel
         "ttl_minutes": policy["ttl_minutes"],
         "created_at": created_at.isoformat(),
         "expires_at": expires_at.isoformat(),
+        "requested_field_count": len(requested_field_refs),
         "approved_fields": approved_fields,
         "blocked_fields": blocked_fields,
     }
