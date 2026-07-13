@@ -30,6 +30,7 @@ ContextLease currently supports:
 - Saving audit events as JSONL records
 - Validating the core lease engine from the command line
 - Building a safe leased-context preview that excludes blocked fields
+- Generating policy recommendations based on blocked fields and denied actions
 
 ## Core flow
 
@@ -183,6 +184,14 @@ The actual classification, policy loading, lease decisioning, and risk scoring l
 ContextLease does not only explain what is approved and blocked. It also builds a preview of the context package that would be sent to the agent.
 
 Only approved fields are included. Blocked fields are excluded from the leased context.
+
+### 7. Recommendation engine
+
+ContextLease does not only return a decision. It also generates practical policy recommendations.
+
+For blocked sensitive fields, it recommends masking, exclusion, approval workflows, or purpose review.
+
+For denied actions, it recommends stopping the lease and routing through human approval if needed.
 
 ## Run locally
 

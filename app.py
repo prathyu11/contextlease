@@ -12,6 +12,7 @@ from src.context_packager import (
     load_sample_context_data,
     build_leased_context_preview,
 )
+from src.recommendation_engine import build_policy_recommendations
 
 
 st.set_page_config(
@@ -212,6 +213,11 @@ if st.button("Create Context Lease"):
 
         action_is_blocked = lease["action_allowed"] is False
 
+        policy_recommendations = build_policy_recommendations(
+        lease=lease,
+        policy=policy
+        )
+
         st.subheader("Context Lease Card")
 
         readable_decision = format_decision_label(lease_summary["decision"])
@@ -256,8 +262,10 @@ if st.button("Create Context Lease"):
             st.markdown("### Why This Request Was Denied")
             st.error(lease["action_reason"])
 
-            st.markdown("### Enforcement Result")
-            st.error("No context was leased because the requested action is blocked by policy.")
+            st.markdown("### Policy Recommendations")
+
+            for recommendation in policy_recommendations:
+                st.write(f"- {recommendation}")
 
 
         else:
@@ -266,6 +274,11 @@ if st.button("Create Context Lease"):
 
             st.markdown("### Recommended Next Step")
             st.info(lease_summary["recommendation"])
+
+            st.markdown("### Policy Recommendations")
+
+            for recommendation in policy_recommendations:
+                st.write(f"- {recommendation}")
 
             approved_df = pd.DataFrame(lease["approved_fields"])
             blocked_df = pd.DataFrame(lease["blocked_fields"])
