@@ -380,3 +380,35 @@ ContextLease explores a practical pattern for production AI agents:
 This project uses synthetic sample metadata only.
 
 It is an MVP prototype and is not intended to replace enterprise security, compliance, privacy, or access-control systems.
+
+## Screenshots
+
+### Sensitivity Classification
+
+Shows how ContextLease classifies schema fields into tags such as PHI, PII, financial, identifier, and support-safe.
+
+![Sensitivity Summary](docs/screenshots/sensitivity-summary.png)
+
+### Context Lease Card
+
+Shows the lease decision, risk score, risk level, approved fields, blocked fields, and expiry time.
+
+![Context Lease Card](docs/screenshots/context-lease-card.png)
+
+### Leased Context Preview
+
+Shows the safe context package that would be sent to the AI agent. Blocked fields are excluded.
+
+![Leased Context Preview](docs/screenshots/leased-context-preview.png)
+
+### Audit Log
+
+Shows persisted lease decisions for audit and review.
+
+![Audit Log](docs/screenshots/audit-log.png)
+
+### Denied Export Request
+
+Shows how ContextLease blocks a denied action and issues no context lease.
+
+![Denied Export Request](docs/screenshots/denied-export-request-1.png)(docs/screenshots/denied-export-request-2.png)
