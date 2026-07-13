@@ -256,12 +256,9 @@ if st.button("Create Context Lease"):
             st.markdown("### Why This Request Was Denied")
             st.error(lease["action_reason"])
 
-            st.markdown("### Recommended Next Step")
-            st.info(
-                "Do not provide context to the agent. The requested action is blocked by policy. "
-                "Use an approved action such as read or summarize, or route this request through "
-                "a human approval workflow."
-            )
+            st.markdown("### Enforcement Result")
+            st.error("No context was leased because the requested action is blocked by policy.")
+
 
         else:
             st.markdown("### Why This Matters")
