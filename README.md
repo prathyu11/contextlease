@@ -29,6 +29,7 @@ ContextLease currently supports:
 - Creating a Context Lease Card
 - Saving audit events as JSONL records
 - Validating the core lease engine from the command line
+- Building a safe leased-context preview that excludes blocked fields
 
 ## Core flow
 
@@ -176,6 +177,12 @@ Each audit record includes:
 The Streamlit app is only the demo interface.
 
 The actual classification, policy loading, lease decisioning, and risk scoring logic live in separate Python modules under `src/`.
+
+### 6. Safe context packaging
+
+ContextLease does not only explain what is approved and blocked. It also builds a preview of the context package that would be sent to the agent.
+
+Only approved fields are included. Blocked fields are excluded from the leased context.
 
 ## Run locally
 
