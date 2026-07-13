@@ -6,6 +6,7 @@ from src.sensitivity_classifier import classify_schema
 from src.policy_loader import load_policy, get_policy_summary
 from src.lease_engine import create_context_lease
 from src.lease_card import build_lease_summary, format_decision_label
+from src.audit_logger import save_audit_record, load_audit_records
 
 
 st.set_page_config(
@@ -162,86 +163,148 @@ requested_field_refs = st.multiselect(
 # ----------------------------
 
 if st.button("Create Context Lease"):
-    if not requested_field_refs:
-        st.warning("Select at least one field for the agent request.")
-        st.stop()
+    try:
+        if not requested_field_refs:
+            st.warning("Select at least one field for the agent request.")
+            st.stop()
 
-    lease = create_context_lease(
-        classified_df=classified_df,
-        policy=policy,
-        requested_action=requested_action,
-        requested_field_refs=requested_field_refs
+        lease = create_context_lease(
+            classified_df=classified_df,
+            policy=policy,
+            requested_action=requested_action,
+            requested_field_refs=requested_field_refs
+        )
+
+        audit_record = save_audit_record(lease)
+
+        lease_summary = build_lease_summary(
+            lease=lease,
+            policy=policy
+        )
+
+        action_is_blocked = lease["action_allowed"] is False
+
+        st.subheader("Context Lease Card")
+
+        readable_decision = format_decision_label(lease_summary["decision"])
+
+        if lease_summary["decision"] == "approved":
+            st.success(f"Decision: {readable_decision}")
+        elif lease_summary["decision"] == "approved_with_restrictions":
+            st.warning(f"Decision: {readable_decision}")
+        else:
+            st.error(f"Decision: {readable_decision}")
+
+        metric_col_1, metric_col_2, metric_col_3, metric_col_4 = st.columns(4)
+
+        with metric_col_1:
+            st.metric("Risk Score", f"{lease_summary['risk_score']} / 100")
+
+        with metric_col_2:
+            st.metric("Risk Level", lease_summary["risk_level"].title())
+
+        with metric_col_3:
+            st.metric("Approved Fields", lease_summary["approved_field_count"])
+
+        with metric_col_4:
+            st.metric("Blocked Fields", lease_summary["blocked_field_count"])
+
+        st.markdown("### Lease Details")
+
+        detail_col_1, detail_col_2 = st.columns(2)
+
+        with detail_col_1:
+            st.write(f"**Lease ID:** `{lease_summary['lease_id']}`")
+            st.write(f"**Agent:** {lease_summary['agent_name']}")
+            st.write(f"**Requested Action:** `{lease_summary['requested_action']}`")
+            st.write(f"**TTL:** {lease_summary['ttl_minutes']} minutes")
+
+        with detail_col_2:
+            st.write(f"**Created At UTC:** `{lease_summary['created_at']}`")
+            st.write(f"**Expires At UTC:** `{lease_summary['expires_at']}`")
+            st.write(f"**Action Decision:** {lease['action_reason']}")
+
+        if action_is_blocked:
+            st.markdown("### Why This Request Was Denied")
+            st.error(lease["action_reason"])
+
+            st.markdown("### Recommended Next Step")
+            st.info(
+                "Do not provide context to the agent. The requested action is blocked by policy. "
+                "Use an approved action such as read or summarize, or route this request through "
+                "a human approval workflow."
+            )
+
+            st.success(f"Audit record saved for lease {audit_record['lease_id']}.")
+            st.stop()
+
+        st.markdown("### Why This Matters")
+        st.write(lease_summary["business_reason"])
+
+        st.markdown("### Recommended Next Step")
+        st.info(lease_summary["recommendation"])
+
+        approved_df = pd.DataFrame(lease["approved_fields"])
+        blocked_df = pd.DataFrame(lease["blocked_fields"])
+
+        left_result_col, right_result_col = st.columns(2)
+
+        with left_result_col:
+            st.markdown("### Approved Context")
+            if approved_df.empty:
+                st.write("No fields approved.")
+            else:
+                st.dataframe(approved_df, use_container_width=True)
+
+        with right_result_col:
+            st.markdown("### Blocked Context")
+            if blocked_df.empty:
+                st.write("No fields blocked.")
+            else:
+                st.dataframe(blocked_df, use_container_width=True)
+
+        st.success(f"Audit record saved for lease {audit_record['lease_id']}.")
+
+    except Exception as error:
+        st.error("Context lease creation failed.")
+        st.exception(error)
+                
+# ----------------------------
+# 5. Audit log
+# ----------------------------
+
+st.header("5. Audit Log")
+
+audit_records = load_audit_records()
+
+if not audit_records:
+    st.info("No audit records yet. Create a context lease to generate the first audit event.")
+else:
+    audit_df = pd.DataFrame(audit_records)
+
+    display_columns = [
+        "created_at",
+        "lease_id",
+        "display_name",
+        "requested_action",
+        "overall_decision",
+        "risk_score",
+        "approved_field_count",
+        "blocked_field_count",
+    ]
+
+    available_display_columns = [
+        column for column in display_columns
+        if column in audit_df.columns
+    ]
+
+    st.dataframe(
+        audit_df[available_display_columns].sort_values(
+            by="created_at",
+            ascending=False
+        ),
+        use_container_width=True
     )
 
-    lease_summary = build_lease_summary(
-        lease=lease,
-        policy=policy
-    )
-
-    st.subheader("Context Lease Card")
-
-    readable_decision = format_decision_label(lease_summary["decision"])
-
-    if lease_summary["decision"] == "approved":
-        st.success(f"Decision: {readable_decision}")
-    elif lease_summary["decision"] == "approved_with_restrictions":
-        st.warning(f"Decision: {readable_decision}")
-    else:
-        st.error(f"Decision: {readable_decision}")
-
-    metric_col_1, metric_col_2, metric_col_3, metric_col_4 = st.columns(4)
-
-    with metric_col_1:
-        st.metric("Risk Score", f"{lease_summary['risk_score']} / 100")
-
-    with metric_col_2:
-        st.metric("Risk Level", lease_summary["risk_level"].title())
-
-    with metric_col_3:
-        st.metric("Approved Fields", lease_summary["approved_field_count"])
-
-    with metric_col_4:
-        st.metric("Blocked Fields", lease_summary["blocked_field_count"])
-
-    st.markdown("### Lease Details")
-
-    detail_col_1, detail_col_2 = st.columns(2)
-
-    with detail_col_1:
-        st.write(f"**Lease ID:** `{lease_summary['lease_id']}`")
-        st.write(f"**Agent:** {lease_summary['agent_name']}")
-        st.write(f"**Requested Action:** `{lease_summary['requested_action']}`")
-        st.write(f"**TTL:** {lease_summary['ttl_minutes']} minutes")
-
-    with detail_col_2:
-        st.write(f"**Created At UTC:** `{lease_summary['created_at']}`")
-        st.write(f"**Expires At UTC:** `{lease_summary['expires_at']}`")
-        st.write(f"**Action Decision:** {lease['action_reason']}")
-
-    st.markdown("### Why This Matters")
-    st.write(lease_summary["business_reason"])
-
-    st.markdown("### Recommended Next Step")
-    st.info(lease_summary["recommendation"])
-
-    approved_df = pd.DataFrame(lease["approved_fields"])
-    blocked_df = pd.DataFrame(lease["blocked_fields"])
-
-    left_result_col, right_result_col = st.columns(2)
-
-    with left_result_col:
-        st.markdown("### Approved Context")
-        if approved_df.empty:
-            st.write("No fields approved.")
-        else:
-            st.dataframe(approved_df, use_container_width=True)
-
-    with right_result_col:
-        st.markdown("### Blocked Context")
-        if blocked_df.empty:
-            st.write("No fields blocked.")
-        else:
-            st.dataframe(blocked_df, use_container_width=True)
-
-    st.markdown("### Raw Lease JSON")
-    st.json(lease)
+    with st.expander("View raw audit records"):
+        st.json(audit_records[-5:])
