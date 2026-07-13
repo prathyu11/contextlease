@@ -7,6 +7,7 @@ from src.policy_loader import load_policy, get_policy_summary
 from src.lease_engine import create_context_lease
 from src.lease_card import build_lease_summary, format_decision_label
 from src.audit_logger import save_audit_record, load_audit_records
+from src.scenario_loader import load_demo_scenarios
 
 
 st.set_page_config(
@@ -115,22 +116,51 @@ except Exception as error:
 st.header("4. Request Context Lease")
 
 st.write(
-    "Simulate an AI agent requesting access to data fields for a task."
+    "Choose a realistic AI-agent scenario. ContextLease will evaluate the requested "
+    "action and fields against the agent policy, then return an approved, restricted, "
+    "or denied context lease."
 )
 
-available_actions = [
-    "read",
-    "summarize",
-    "export",
-    "update",
-    "delete",
-    "send_email"
+demo_scenarios = load_demo_scenarios()
+
+if not demo_scenarios:
+    st.error("No demo scenarios found. Create data/demo_scenarios.yaml first.")
+    st.stop()
+
+scenario_names = [
+    scenario["name"] for scenario in demo_scenarios
 ]
 
-requested_action = st.selectbox(
-    "What action is the agent trying to perform?",
-    available_actions
+selected_scenario_name = st.selectbox(
+    "Choose a demo scenario",
+    scenario_names
 )
+
+selected_scenario = None
+
+for scenario in demo_scenarios:
+    if scenario["name"] == selected_scenario_name:
+        selected_scenario = scenario
+
+if selected_scenario is None:
+    st.error("No demo scenario selected.")
+    st.stop()
+
+st.caption(selected_scenario["description"])
+
+with st.expander("View scenario details", expanded=True):
+    st.write(f"**Scenario:** {selected_scenario['name']}")
+    st.write(f"**Description:** {selected_scenario['description']}")
+    st.write(f"**Requested action:** `{selected_scenario['requested_action']}`")
+    st.write("**Requested fields:**")
+    for field in selected_scenario["requested_fields"]:
+        st.write(f"- `{field}`")
+
+requested_action = st.text_input(
+    "What action is the agent trying to perform?",
+    value=selected_scenario["requested_action"],
+    disabled=True
+).strip()
 
 request_df = classified_df.copy()
 request_df["field_ref"] = (
@@ -139,22 +169,15 @@ request_df["field_ref"] = (
 
 available_fields = request_df["field_ref"].tolist()
 
-default_requested_fields = [
-    "claims.claim_id",
-    "claims.claim_status",
-    "claims.denial_reason",
-    "claims.diagnosis_code",
-    "members.dob",
-    "payments.payment_amount"
+scenario_default_fields = [
+    field for field in selected_scenario["requested_fields"]
+    if field in available_fields
 ]
 
 requested_field_refs = st.multiselect(
     "Which fields is the agent requesting?",
     available_fields,
-    default=[
-        field for field in default_requested_fields
-        if field in available_fields
-    ]
+    default=scenario_default_fields
 )
 
 
@@ -235,42 +258,41 @@ if st.button("Create Context Lease"):
                 "a human approval workflow."
             )
 
-            st.success(f"Audit record saved for lease {audit_record['lease_id']}.")
-            st.stop()
+        else:
+            st.markdown("### Why This Matters")
+            st.write(lease_summary["business_reason"])
 
-        st.markdown("### Why This Matters")
-        st.write(lease_summary["business_reason"])
+            st.markdown("### Recommended Next Step")
+            st.info(lease_summary["recommendation"])
 
-        st.markdown("### Recommended Next Step")
-        st.info(lease_summary["recommendation"])
+            approved_df = pd.DataFrame(lease["approved_fields"])
+            blocked_df = pd.DataFrame(lease["blocked_fields"])
 
-        approved_df = pd.DataFrame(lease["approved_fields"])
-        blocked_df = pd.DataFrame(lease["blocked_fields"])
+            left_result_col, right_result_col = st.columns(2)
 
-        left_result_col, right_result_col = st.columns(2)
+            with left_result_col:
+                st.markdown("### Approved Context")
+                if approved_df.empty:
+                    st.write("No fields approved.")
+                else:
+                    st.dataframe(approved_df, use_container_width=True)
 
-        with left_result_col:
-            st.markdown("### Approved Context")
-            if approved_df.empty:
-                st.write("No fields approved.")
-            else:
-                st.dataframe(approved_df, use_container_width=True)
-
-        with right_result_col:
-            st.markdown("### Blocked Context")
-            if blocked_df.empty:
-                st.write("No fields blocked.")
-            else:
-                st.dataframe(blocked_df, use_container_width=True)
+            with right_result_col:
+                st.markdown("### Blocked Context")
+                if blocked_df.empty:
+                    st.write("No fields blocked.")
+                else:
+                    st.dataframe(blocked_df, use_container_width=True)
 
         st.success(f"Audit record saved for lease {audit_record['lease_id']}.")
 
     except Exception as error:
         st.error("Context lease creation failed.")
         st.exception(error)
-                
+
+
 # ----------------------------
-# 5. Audit log
+# 6. Audit log
 # ----------------------------
 
 st.header("5. Audit Log")
@@ -298,13 +320,12 @@ else:
         if column in audit_df.columns
     ]
 
-    st.dataframe(
-        audit_df[available_display_columns].sort_values(
-            by="created_at",
-            ascending=False
-        ),
-        use_container_width=True
+    audit_df = audit_df[available_display_columns].sort_values(
+        by="created_at",
+        ascending=False
     )
 
-    with st.expander("View raw audit records"):
+    st.dataframe(audit_df, use_container_width=True)
+
+    with st.expander("View last 5 raw audit records"):
         st.json(audit_records[-5:])

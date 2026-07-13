@@ -1,0 +1,30 @@
+scenarios:
+  - name: Safe claim status read
+    description: Agent requests only claim-status fields needed for basic support.
+    requested_action: read
+    requested_fields:
+      - claims.claim_id
+      - claims.claim_status
+      - claims.denial_reason
+
+  - name: Read request with sensitive fields
+    description: Agent requests both support-safe and sensitive fields.
+    requested_action: read
+    requested_fields:
+      - claims.claim_id
+      - claims.claim_status
+      - claims.denial_reason
+      - claims.diagnosis_code
+      - members.dob
+      - payments.payment_amount
+
+  - name: Blocked export request
+    description: Agent attempts to export context, which is blocked by policy.
+    requested_action: export
+    requested_fields:
+      - claims.claim_id
+      - claims.claim_status
+      - claims.denial_reason
+      - claims.diagnosis_code
+      - members.dob
+      - payments.payment_amount
