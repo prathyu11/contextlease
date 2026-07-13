@@ -8,6 +8,10 @@ from src.lease_engine import create_context_lease
 from src.lease_card import build_lease_summary, format_decision_label
 from src.audit_logger import save_audit_record, load_audit_records
 from src.scenario_loader import load_demo_scenarios
+from src.context_packager import (
+    load_sample_context_data,
+    build_leased_context_preview,
+)
 
 
 st.set_page_config(
@@ -153,6 +157,7 @@ with st.expander("View scenario details", expanded=True):
     st.write(f"**Description:** {selected_scenario['description']}")
     st.write(f"**Requested action:** `{selected_scenario['requested_action']}`")
     st.write("**Requested fields:**")
+
     for field in selected_scenario["requested_fields"]:
         st.write(f"- `{field}`")
 
@@ -283,6 +288,24 @@ if st.button("Create Context Lease"):
                     st.write("No fields blocked.")
                 else:
                     st.dataframe(blocked_df, use_container_width=True)
+
+            st.markdown("### Leased Context Preview")
+
+            source_context_df = load_sample_context_data()
+
+            leased_context_df = build_leased_context_preview(
+                lease=lease,
+                source_df=source_context_df
+            )
+
+            if leased_context_df.empty:
+                st.write("No context would be sent to the agent.")
+            else:
+                st.write(
+                    "This is the safe context package the AI agent would receive. "
+                    "Blocked fields are excluded."
+                )
+                st.dataframe(leased_context_df, use_container_width=True)
 
         st.success(f"Audit record saved for lease {audit_record['lease_id']}.")
 
