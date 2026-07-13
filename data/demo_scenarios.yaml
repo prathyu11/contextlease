@@ -1,6 +1,7 @@
 scenarios:
   - name: Safe claim status read
     description: Agent requests only claim-status fields needed for basic support.
+    user_task: Explain the current status of claim CLM-1001.
     requested_action: read
     requested_fields:
       - claims.claim_id
@@ -8,7 +9,8 @@ scenarios:
       - claims.denial_reason
 
   - name: Read request with sensitive fields
-    description: Agent requests both support-safe and sensitive fields.
+    description: Agent requests both support-safe and sensitive fields for the same support task.
+    user_task: Explain why claim CLM-1001 was denied.
     requested_action: read
     requested_fields:
       - claims.claim_id
@@ -20,6 +22,7 @@ scenarios:
 
   - name: Blocked export request
     description: Agent attempts to export context, which is blocked by policy.
+    user_task: Export all available details for claim CLM-1001.
     requested_action: export
     requested_fields:
       - claims.claim_id

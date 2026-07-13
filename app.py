@@ -13,7 +13,11 @@ from src.context_packager import (
     build_leased_context_preview,
 )
 from src.recommendation_engine import build_policy_recommendations
-
+from src.agent_simulator import (
+    build_agent_plan,
+    build_agent_context_request,
+    build_agent_response,
+)
 
 st.set_page_config(
     page_title="ContextLease",
@@ -118,12 +122,12 @@ except Exception as error:
 # 4. Request context lease
 # ----------------------------
 
-st.header("4. Request Context Lease")
+st.header("4. Simulate Agent Task")
 
 st.write(
-    "Choose a realistic AI-agent scenario. ContextLease will evaluate the requested "
-    "action and fields against the agent policy, then return an approved, restricted, "
-    "or denied context lease."
+    "Choose a realistic agent scenario. The simulated agent receives a user task, "
+    "creates a context request, and waits for ContextLease to approve, restrict, "
+    "or deny access before producing a response."
 )
 
 demo_scenarios = load_demo_scenarios()
@@ -153,18 +157,35 @@ if selected_scenario is None:
 
 st.caption(selected_scenario["description"])
 
+agent_context_request = build_agent_context_request(selected_scenario)
+
+st.markdown("### User Task")
+st.write(agent_context_request["user_task"])
+
+agent_plan = build_agent_plan(
+    user_task=agent_context_request["user_task"],
+    requested_action=agent_context_request["requested_action"],
+    requested_fields=agent_context_request["requested_fields"]
+)
+
+st.markdown("### Simulated Agent Plan")
+
+for step_number, step in enumerate(agent_plan, start=1):
+    st.write(f"{step_number}. {step}")
+
 with st.expander("View scenario details", expanded=True):
     st.write(f"**Scenario:** {selected_scenario['name']}")
     st.write(f"**Description:** {selected_scenario['description']}")
     st.write(f"**Requested action:** `{selected_scenario['requested_action']}`")
     st.write("**Requested fields:**")
+    st.write(f"**User task:** {selected_scenario['user_task']}")
 
     for field in selected_scenario["requested_fields"]:
         st.write(f"- `{field}`")
 
 requested_action = st.text_input(
     "What action is the agent trying to perform?",
-    value=selected_scenario["requested_action"],
+    value=agent_context_request["requested_action"],
     disabled=True
 ).strip()
 
@@ -176,7 +197,7 @@ request_df["field_ref"] = (
 available_fields = request_df["field_ref"].tolist()
 
 scenario_default_fields = [
-    field for field in selected_scenario["requested_fields"]
+    field for field in agent_context_request["requested_fields"]
     if field in available_fields
 ]
 
@@ -266,6 +287,12 @@ if st.button("Create Context Lease"):
 
             for recommendation in policy_recommendations:
                 st.write(f"- {recommendation}")
+            
+            st.markdown("### Safe Agent Response")
+            st.write(
+                "No agent response was generated because ContextLease denied the request "
+                "and issued no context lease."
+            )
 
 
         else:
@@ -316,6 +343,16 @@ if st.button("Create Context Lease"):
                     "Blocked fields are excluded."
                 )
                 st.dataframe(leased_context_df, use_container_width=True)
+
+            st.markdown("### Safe Agent Response")
+
+            agent_response = build_agent_response(
+                user_task=agent_context_request["user_task"],
+                lease=lease,
+                leased_context_df=leased_context_df
+            )
+
+            st.write(agent_response)
 
         st.success(f"Audit record saved for lease {audit_record['lease_id']}.")
 
