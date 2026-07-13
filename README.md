@@ -31,20 +31,31 @@ ContextLease currently supports:
 - Validating the core lease engine from the command line
 - Building a safe leased-context preview that excludes blocked fields
 - Generating policy recommendations based on blocked fields and denied actions
+- Simulating an AI agent task before the context lease is created
+- Generating an agent plan and context request
+- Producing a safe agent response using only leased context
+
+## Core flow
 
 ## Core flow
 
 ```text
-Enterprise Schema
-      ↓
-Sensitivity Classifier
-      ↓
-Agent Policy YAML
-      ↓
-Context Lease Engine
-      ↓
-Approved / Blocked Context
-      ↓
+User Task
+    ↓
+Simulated Agent Plan
+    ↓
+Agent Context Request
+    ↓
+Sensitivity Classification
+    ↓
+Agent Policy Evaluation
+    ↓
+Context Lease Decision
+    ↓
+Safe Leased Context
+    ↓
+Safe Agent Response
+    ↓
 Audit Log
 ```
 
@@ -192,6 +203,14 @@ ContextLease does not only return a decision. It also generates practical policy
 For blocked sensitive fields, it recommends masking, exclusion, approval workflows, or purpose review.
 
 For denied actions, it recommends stopping the lease and routing through human approval if needed.
+
+### 8. Agent simulator layer
+
+ContextLease includes a deterministic agent simulator to show how a data-touching AI agent would request context before answering.
+
+The simulated agent receives a user task, builds a context request, waits for ContextLease to approve or block access, and then responds using only the approved leased context.
+
+This keeps the MVP explainable while still demonstrating the agent-governance pattern.
 
 ## Run locally
 

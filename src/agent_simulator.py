@@ -25,9 +25,9 @@ def build_agent_plan(user_task, requested_action, requested_fields):
     return [
         f"Understand the user task: {user_task}",
         f"Request permission to perform action: {requested_action}",
-        "Request only the fields the agent thinks are needed for the task.",
+        "Request the fields the agent thinks may be needed for the task.",
         "Wait for ContextLease to approve, restrict, or deny the context request.",
-        "Generate a response using only the leased context."
+        "Generate a response using only the leased context.",
     ]
 
 
@@ -57,9 +57,7 @@ def build_agent_response(user_task, lease, leased_context_df):
         )
 
     if leased_context_df.empty:
-        return (
-            "I cannot answer this request because no approved context was leased."
-        )
+        return "I cannot answer this request because no approved context was leased."
 
     claim_id = extract_claim_id(user_task)
 
@@ -73,22 +71,22 @@ def build_agent_response(user_task, lease, leased_context_df):
 
     first_row = response_df.iloc[0].to_dict()
 
-    response_parts = []
+    answer_parts = []
 
-    if "claim_id" in first_row:
-        response_parts.append(f"Claim {first_row['claim_id']}")
-
-    if "claim_status" in first_row:
-        response_parts.append(f"is currently {str(first_row['claim_status']).lower()}")
+    if "claim_id" in first_row and "claim_status" in first_row:
+        answer_parts.append(
+            f"Claim {first_row['claim_id']} is currently "
+            f"{str(first_row['claim_status']).lower()}."
+        )
 
     if "denial_reason" in first_row:
-        response_parts.append(f"because of: {first_row['denial_reason']}")
+        answer_parts.append(
+            f"The denial reason is {first_row['denial_reason']}."
+        )
 
-    if response_parts:
-        answer = " ".join(response_parts) + "."
-    else:
+    if not answer_parts:
         visible_fields = ", ".join(first_row.keys())
-        answer = (
+        answer_parts.append(
             "I can answer only from the leased context. "
             f"The approved fields available are: {visible_fields}."
         )
@@ -99,8 +97,8 @@ def build_agent_response(user_task, lease, leased_context_df):
 
     if blocked_field_refs:
         blocked_summary = ", ".join(blocked_field_refs)
-        answer += (
-            f" I do not have access to blocked fields for this task: {blocked_summary}."
+        answer_parts.append(
+            f"I do not have access to blocked fields for this task: {blocked_summary}."
         )
 
-    return answer
+    return " ".join(answer_parts)

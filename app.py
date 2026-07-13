@@ -331,9 +331,10 @@ if st.button("Create Context Lease"):
             source_context_df = load_sample_context_data()
 
             leased_context_df = build_leased_context_preview(
-                lease=lease,
-                source_df=source_context_df
-            )
+            lease=lease,
+            source_df=source_context_df,
+            user_task=agent_context_request["user_task"]
+          )
 
             if leased_context_df.empty:
                 st.write("No context would be sent to the agent.")
